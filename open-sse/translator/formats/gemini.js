@@ -301,7 +301,7 @@ function convertPrefixItems(obj) {
   forEachSubschema(obj, convertPrefixItems);
 }
 
-function finalizeGeminiSchema(schema) {
+function finalizeGeminiSchema(schema, { toolPlaceholders = true } = {}) {
   const enumValues = Array.isArray(schema.enum) ? schema.enum : schema.const !== undefined ? [schema.const] : null;
   const type = typeof schema.type === "string" ? schema.type.toLowerCase() : "";
   const empty = Object.keys(schema).every((key) => !GEMINI_SCHEMA_FIELDS.has(key));
@@ -324,7 +324,7 @@ function finalizeGeminiSchema(schema) {
 
   if (schema.type === "array") {
     if (!isSchemaObject(schema.items) || !Object.keys(schema.items).length) schema.items = { type: "string" };
-    finalizeGeminiSchema(schema.items);
+    finalizeGeminiSchema(schema.items, { toolPlaceholders });
   } else {
     delete schema.items;
   }
@@ -338,15 +338,17 @@ function finalizeGeminiSchema(schema) {
 
   const properties = isSchemaObject(schema.properties) ? schema.properties : {};
   for (const [name, child] of Object.entries(properties)) {
-    if (isSchemaObject(child)) finalizeGeminiSchema(child);
+    if (isSchemaObject(child)) finalizeGeminiSchema(child, { toolPlaceholders });
     else properties[name] = { type: "string" };
   }
 
   if (!Object.keys(properties).length) {
-    schema.properties = {
-      reason: { type: "string", description: "Brief explanation of why you are calling this tool" },
-    };
-    schema.required = ["reason"];
+    if (toolPlaceholders) {
+      schema.properties = {
+        reason: { type: "string", description: "Brief explanation of why you are calling this tool" },
+      };
+      schema.required = ["reason"];
+    }
     delete schema.propertyOrdering;
     return;
   }
@@ -359,13 +361,13 @@ function finalizeGeminiSchema(schema) {
   }
 }
 
-export function cleanJSONSchemaForAntigravity(schema) {
+export function cleanJSONSchemaForAntigravity(schema, { toolPlaceholders = true } = {}) {
   if (!isSchemaObject(schema)) return schema;
   mergeAllOf(schema);
   convertPrefixItems(schema);
   flattenAnyOfOneOf(schema);
   flattenTypeArrays(schema);
-  finalizeGeminiSchema(schema);
+  finalizeGeminiSchema(schema, { toolPlaceholders });
   return schema;
 }
 
