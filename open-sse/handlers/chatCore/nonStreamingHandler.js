@@ -64,19 +64,41 @@ function openAICompletionToResponses(responseBody, customToolNames, toolNameMap)
 }
 
 /**
- * Translate non-streaming response body from provider format → OpenAI format.
+ * Translate a non-streaming response body from the provider format to the client
+ * format: first to OpenAI Chat Completions, then to the Responses or Anthropic
+ * Messages shape when that is what the client speaks. Before, only a provider that
+ * already answered in Chat Completions shape got the second step, so a Responses
+ * API client in front of Gemini/Antigravity received a chat.completion body.
  */
 export function translateNonStreamingResponse(responseBody, targetFormat, sourceFormat, customToolNames = null, toolNameMap = null) {
   if (targetFormat === sourceFormat) return responseBody;
   const grouped = toolNameMap?.has(RESPONSES_NAMESPACES);
+  // Normalize the provider body to Chat Completions first, then to the shape the
+  // client speaks. The recursion is the upstream path for a Responses client in
+  // front of a Chat Completions provider; the non-OpenAI branch keeps the patch
+  // that a Responses client in front of Gemini/Antigravity/Claude/Ollama also
+  // lands on the client format.
+  const openai = targetFormat === FORMATS.OPENAI
+    ? responseBody
+    : providerBodyToOpenAI(responseBody, targetFormat);
   if (sourceFormat === FORMATS.OPENAI_RESPONSES && (targetFormat === FORMATS.OPENAI || grouped)) {
     const chat = translateNonStreamingResponse(responseBody, targetFormat, FORMATS.OPENAI, null, toolNameMap);
     return openAICompletionToResponses(chat, customToolNames, toolNameMap);
   }
-  if (targetFormat === FORMATS.OPENAI && sourceFormat === FORMATS.CLAUDE) {
-    return openAICompletionToClaudeMessage(responseBody);
+  if (sourceFormat === FORMATS.OPENAI_RESPONSES && openai?.choices) {
+    return openAICompletionToResponses(openai, customToolNames, toolNameMap);
   }
-  if (targetFormat === FORMATS.OPENAI) return responseBody;
+  if (sourceFormat === FORMATS.CLAUDE && openai?.choices) {
+    return openAICompletionToClaudeMessage(openai);
+  }
+  return openai;
+}
+
+/**
+ * Translate a non-streaming response body from a non-OpenAI provider format to
+ * OpenAI Chat Completions.
+ */
+function providerBodyToOpenAI(responseBody, targetFormat) {
 
   // Gemini / Antigravity
   if (targetFormat === FORMATS.GEMINI || targetFormat === FORMATS.ANTIGRAVITY || targetFormat === FORMATS.GEMINI_CLI || targetFormat === FORMATS.VERTEX) {
