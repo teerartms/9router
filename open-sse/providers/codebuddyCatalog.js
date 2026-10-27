@@ -28,7 +28,20 @@ const LEGACY_ALIASES = {
 // The product-config payload still lists a few ids that the chat endpoint
 // rejects with 11102 "model service info not found". Keep them out of the
 // published model list (their capability metadata can remain as a fallback).
-const UNAVAILABLE_MODEL_IDS = new Set(["glm-5.0", "glm-4.7", "hy4-preview-x"]);
+// Probed against the intl endpoint: glm-5.0-turbo, glm-4.7, minimax-m2.7,
+// hy3-preview, deepseek-v4-pro, deepseek-v3-2-volc and kimi-k3-1 all answer
+// 11102, so a combo or fallback chain that picked one returned a hard 400.
+const UNAVAILABLE_MODEL_IDS = new Set([
+  "glm-5.0",
+  "glm-4.7",
+  "hy4-preview-x",
+  "glm-5.0-turbo",
+  "minimax-m2.7",
+  "hy3-preview",
+  "deepseek-v4-pro",
+  "deepseek-v3-2-volc",
+  "kimi-k3-1",
+]);
 
 // Previously published models that are absent from the current product-config
 // snapshot. Keep them exposed so the catalog update does not silently remove
